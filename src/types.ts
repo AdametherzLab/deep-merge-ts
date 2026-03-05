@@ -1,0 +1,40 @@
+import type { Primitive } from "./utils";
+
+/**
+ * Strategy for merging arrays during deep merge operations.
+ * - 'concat': Concatenate arrays, preserving duplicates
+ * - 'replace': Use the source array entirely, discarding target
+ * - 'union': Merge arrays, removing duplicates (uses Set-like behavior)
+ */
+export type ArrayMergeStrategy = "concat" | "replace" | "union";
+
+/**
+ * Custom merge function for handling specific value types.
+ * @param target - The target value being merged into
+ * @param source - The source value being merged
+ * @param key - The property key being merged
+ * @returns The merged result, or undefined to use default merging
+ */
+export type CustomMerge<T> = (
+  target: unknown,
+  source: unknown,
+  key: string | number | symbol
+) => T | undefined;
+
+/**
+ * Configuration options for the deep merge operation.
+ */
+export interface MergeOptions {
+  /**
+   * Strategy for merging arrays. Defaults to 'concat'.
+   */
+  readonly arrayStrategy?: ArrayMergeStrategy;
+
+  /**
+   * Custom merge function for handling specific property types.
+   * Return undefined to use the default merge behavior.
+   */
+  readonly customMerge?: CustomMerge<unknown>;
+
+  /**
+   * Whether to merge symbols as well
