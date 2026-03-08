@@ -1,6 +1,6 @@
 {
   "name": "@adametherzlab/deep-merge-ts",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Deep merge — recursive object merge with array strategy options",
   "type": "module",
   "main": "./dist/index.js",

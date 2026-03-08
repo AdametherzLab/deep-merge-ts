@@ -37,4 +37,7 @@ export interface MergeOptions {
   readonly customMerge?: CustomMerge<unknown>;
 
   /**
-   * Whether to merge symbols as well
+   * Whether to merge symbols as well. Defaults to false.
+   */
+  readonly mergeSymbols?: boolean;
+}
