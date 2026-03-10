@@ -306,6 +306,75 @@ describe("deepMerge", () => {
     expect(result.other).toBe(1);
     expect((result as any).nested.x).toBe(10);
   });
+
+  // --- Feature: Merge multiple sources ---
+
+  it("merges multiple sources into target", () => {
+    const target = { a: 1, b: 1 };
+    const source1 = { b: 2, c: 2 };
+    const source2 = { c: 3, d: 3 };
+    const result = deepMerge(target, source1, source2);
+    expect(result.a).toBe(1);
+    expect(result.b).toBe(2);
+    expect(result.c).toBe(3);
+    expect(result.d).toBe(3);
+  });
+
+  it("merges multiple sources with options", () => {
+    const target = { items: [1] };
+    const source1 = { items: [2] };
+    const source2 = { items: [3] };
+    const result = deepMerge(target, source1, source2, { arrayStrategy: "concat" });
+    expect(result.items).toEqual([1, 2, 3]);
+  });
+
+  it("returns target when no sources provided", () => {
+    const target = { a: 1 };
+    const result = deepMerge(target);
+    expect(result).toEqual({ a: 1 });
+    expect(result).toBe(target);
+  });
+
+  it("handles null/undefined sources in multiple source merge", () => {
+    const target = { a: 1 };
+    const source1 = null;
+    const source2 = { b: 2 };
+    const source3 = undefined;
+    const result = deepMerge(target, source1, source2, source3);
+    expect(result).toEqual({ a: 1, b: 2 });
+  });
+
+  it("merges deeply nested objects with multiple sources", () => {
+    const target = { a: { b: { c: 1 } } };
+    const source1 = { a: { b: { d: 2 } } };
+    const source2 = { a: { e: 3 } };
+    const result = deepMerge(target, source1, source2);
+    expect(result.a.b.c).toBe(1);
+    expect(result.a.b.d).toBe(2);
+    expect(result.a.e).toBe(3);
+  });
+
+  it("applies options correctly with multiple sources (union array strategy)", () => {
+    const target = { items: [1, 2] };
+    const source1 = { items: [2, 3] };
+    const source2 = { items: [3, 4] };
+    const result = deepMerge(target, source1, source2, { arrayStrategy: "union" });
+    expect(result.items).toContain(1);
+    expect(result.items).toContain(2);
+    expect(result.items).toContain(3);
+    expect(result.items).toContain(4);
+    const uniqueItems = new Set(result.items);
+    expect(uniqueItems.size).toBe(result.items.length);
+  });
+
+  it("later sources overwrite earlier sources with same keys", () => {
+    const target = { a: 1 };
+    const source1 = { a: 2, b: 2 };
+    const source2 = { a: 3, b: 3 };
+    const result = deepMerge(target, source1, source2);
+    expect(result.a).toBe(3);
+    expect(result.b).toBe(3);
+  });
 });
 
 // --- Utility function tests ---

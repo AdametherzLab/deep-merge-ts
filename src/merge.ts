@@ -1,5 +1,5 @@
 import type { Primitive } from "./utils";
-import type { ArrayMergeStrategy, CustomMerge, MergeOptions } from "./types";
+import type { ArrayMergeStrategy, CustomMerge, MergeOptions, UnionToIntersection } from "./types";
 import { isPlainObject, isArray, createCircularRefMap } from "./utils";
 
 /**
@@ -178,22 +178,12 @@ function copyObject(
 }
 
 /**
- * Deeply merge source into target with configurable options.
- * @param target - The target object to merge into
- * @param source - The source object to merge from
- * @param options - Optional merge configuration
- * @returns Merged result of target and source
- * @example
- * const result = deepMerge({ a: 1 }, { b: 2 });
- * // result: { a: 1, b: 2 }
- * @example
- * const result = deepMerge({ a: [1, 2] }, { a: [3] }, { arrayStrategy: "concat" });
- * // result: { a: [1, 2, 3] }
+ * Internal function to merge two objects deeply.
  */
-export function deepMerge<T, U>(
+function mergeTwo<T, U>(
   target: T,
   source: U,
-  options?: MergeOptions
+  options: MergeOptions
 ): T & U {
   if (target === null || target === undefined) {
     return source as T & U;
@@ -203,7 +193,71 @@ export function deepMerge<T, U>(
   }
 
   const context = createMergeContext();
-  const result = mergeDeep(target, source, context, options ?? {});
+  const result = mergeDeep(target, source, context, options);
 
   return result as T & U;
+}
+
+/**
+ * Deeply merge one or more source objects into a target object with configurable options.
+ * Supports merging an arbitrary number of sources, with later sources overwriting earlier ones.
+ * 
+ * @param target - The target object to merge into
+ * @returns The target object if no sources provided
+ * 
+ * @example
+ * // Merge single source
+ * const result = deepMerge({ a: 1 }, { b: 2 });
+ * // result: { a: 1, b: 2 }
+ * 
+ * @example
+ * // Merge multiple sources
+ * const result = deepMerge({ a: 1 }, { b: 2 }, { c: 3 });
+ * // result: { a: 1, b: 2, c: 3 }
+ * 
+ * @example
+ * // Merge with options (options must be last argument)
+ * const result = deepMerge({ a: [1] }, { a: [2] }, { a: [3] }, { arrayStrategy: "concat" });
+ * // result: { a: [1, 2, 3] }
+ */
+export function deepMerge<T>(target: T): T;
+export function deepMerge<T, U>(target: T, source: U, options?: MergeOptions): T & U;
+export function deepMerge<T, Sources extends readonly unknown[]>(
+  target: T,
+  ...sources: [...Sources, MergeOptions?]
+): T & UnionToIntersection<Sources[number]>;
+
+export function deepMerge(
+  target: unknown,
+  ...rest: unknown[]
+): unknown {
+  if (rest.length === 0) {
+    return target;
+  }
+
+  // Check if last argument is options by looking for MergeOptions-specific keys
+  const lastArg = rest[rest.length - 1];
+  const isLastArgOptions = 
+    typeof lastArg === 'object' && 
+    lastArg !== null && 
+    !Array.isArray(lastArg) &&
+    (
+      'arrayStrategy' in lastArg || 
+      'customMerge' in lastArg || 
+      'mergeSymbols' in lastArg
+    );
+
+  let sources: unknown[];
+  let options: MergeOptions;
+
+  if (isLastArgOptions) {
+    sources = rest.slice(0, -1);
+    options = lastArg as MergeOptions;
+  } else {
+    sources = rest;
+    options = {};
+  }
+
+  // Sequentially merge all sources into target
+  return sources.reduce((acc, source) => mergeTwo(acc, source, options), target);
 }

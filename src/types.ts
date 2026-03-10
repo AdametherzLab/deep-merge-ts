@@ -41,3 +41,13 @@ export interface MergeOptions {
    */
   readonly mergeSymbols?: boolean;
 }
+
+/**
+ * Utility type to convert a union type to an intersection type.
+ * Used for merging multiple source types into a single intersection type.
+ * @example
+ * type Union = { a: string } | { b: number };
+ * type Intersection = UnionToIntersection<Union>; // { a: string } & { b: number }
+ */
+export type UnionToIntersection<U> = 
+  (U extends any ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
