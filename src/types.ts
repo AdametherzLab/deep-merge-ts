@@ -32,10 +32,12 @@ export interface MergeOptions {
   readonly arrayStrategy?: ArrayMergeStrategy;
 
   /**
-   * Custom merge function for handling specific property types.
-   * Return undefined to use the default merge behavior.
+   * Custom merge functions for specific keys or paths.
+   * Keys are either property names or dot-separated paths.
+   * When a path matches, the corresponding function is used.
+   * If no path matches, the key is checked.
    */
-  readonly customMerge?: CustomMerge<unknown>;
+  readonly customMerges?: Record<string, CustomMerge<unknown>>;
 
   /**
    * Whether to merge symbols as well. Defaults to false.

@@ -33,7 +33,8 @@ function mergeArrays(
   sourceArr: unknown[],
   strategy: ArrayMergeStrategy,
   context: MergeContext,
-  options: MergeOptions
+  options: MergeOptions,
+  currentPath: string
 ): unknown[] {
   switch (strategy) {
     case "concat":
@@ -43,14 +44,14 @@ function mergeArrays(
       return [...sourceArr];
 
     case "union":
-      return unionArrays(targetArr, sourceArr, context, options);
+      return unionArrays(targetArr, sourceArr, context, options, currentPath);
 
     case "merge-by-key": {
       const key = options.arrayMergeKey;
       if (!key) {
         throw new Error('arrayMergeKey must be provided when arrayStrategy is "merge-by-key"');
       }
-      return mergeByKeyArrays(targetArr, sourceArr, key, context, options);
+      return mergeByKeyArrays(targetArr, sourceArr, key, context, options, currentPath);
     }
 
     default:
@@ -65,13 +66,15 @@ function unionArrays(
   targetArr: unknown[],
   sourceArr: unknown[],
   context: MergeContext,
-  options: MergeOptions
+  options: MergeOptions,
+  currentPath: string
 ): unknown[] {
   const result: unknown[] = [...targetArr];
   const seenPrimitives = new Set(targetArr.filter(isPrimitiveValue));
 
   for (let i = 0; i < sourceArr.length; i++) {
     const sourceItem = sourceArr[i];
+    const elementPath = `${currentPath}.${i}`;
 
     if (i < result.length) {
       const targetItem = result[i];
@@ -82,7 +85,7 @@ function unionArrays(
           result.push(sourceItem);
         }
       } else if (!isPrimitiveValue(sourceItem) && !isPrimitiveValue(targetItem)) {
-        result[i] = mergeDeep(targetItem, sourceItem, context, options);
+        result[i] = mergeDeep(targetItem, sourceItem, context, options, elementPath);
       } else {
         result[i] = sourceItem;
       }
@@ -111,26 +114,28 @@ function mergeByKeyArrays(
   sourceArr: unknown[],
   key: string,
   context: MergeContext,
-  options: MergeOptions
+  options: MergeOptions,
+  currentPath: string
 ): unknown[] {
   const targetMap = new Map<unknown, unknown>();
   const mergedKeys = new Set<unknown>();
 
   // Populate targetMap with keyed objects from target
-  targetArr.forEach((item) => {
+  targetArr.forEach((item, index) => {
     if (isPlainObject(item) && item[key] !== undefined) {
       targetMap.set(item[key], item);
     }
   });
 
   // Merge source items into targetMap
-  sourceArr.forEach((sourceItem) => {
+  sourceArr.forEach((sourceItem, index) => {
     if (isPlainObject(sourceItem) && sourceItem[key] !== undefined) {
       const itemKey = sourceItem[key];
       const targetItem = targetMap.get(itemKey);
+      const elementPath = `${currentPath}.${index}`;
       
       if (targetItem) {
-        const merged = mergeDeep(targetItem, sourceItem, context, options);
+        const merged = mergeDeep(targetItem, sourceItem, context, options, elementPath);
         targetMap.set(itemKey, merged);
         mergedKeys.add(itemKey);
       } else {
@@ -191,7 +196,8 @@ function mergeDeep(
   target: unknown,
   source: unknown,
   context: MergeContext,
-  options: MergeOptions
+  options: MergeOptions,
+  currentPath: string = ''
 ): unknown {
   // Source is primitive: always overwrite
   if (isPrimitiveValue(source)) {
@@ -202,7 +208,7 @@ function mergeDeep(
   if (isArray(source)) {
     const targetArr = isArray(target) ? target : [];
     const strategy = options.arrayStrategy ?? "concat";
-    return mergeArrays(targetArr, source, strategy, context, options);
+    return mergeArrays(targetArr, source, strategy, context, options, currentPath);
   }
 
   // Source is not a plain object: overwrite with source
@@ -233,17 +239,24 @@ function mergeDeep(
   for (const key of keys) {
     const sourceValue = source[key];
     const targetValue = target[key];
+    const newPath = currentPath ? `${currentPath}.${key}` : key;
 
-    // Check for custom merge function
-    if (options.customMerge) {
-      const merged = options.customMerge(targetValue, sourceValue, key);
+    // Check for custom merge functions
+    const pathMerge = options.customMerges?.[newPath];
+    const keyMerge = options.customMerges?.[key];
+    
+    if (pathMerge || keyMerge) {
+      const merged = pathMerge
+        ? pathMerge(targetValue, sourceValue, key)
+        : keyMerge(targetValue, sourceValue, key);
+      
       if (merged !== undefined) {
         result[key] = merged;
         continue;
       }
     }
 
-    result[key] = mergeDeep(targetValue, sourceValue, context, options);
+    result[key] = mergeDeep(targetValue, sourceValue, context, options, newPath);
   }
 
   return result;
@@ -346,7 +359,7 @@ export function deepMerge(
     !Array.isArray(lastArg) &&
     (
       'arrayStrategy' in lastArg || 
-      'customMerge' in lastArg || 
+      'customMerges' in lastArg || 
       'mergeSymbols' in lastArg ||
       'arrayMergeKey' in lastArg
     );
