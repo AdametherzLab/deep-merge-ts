@@ -45,6 +45,14 @@ function mergeArrays(
     case "union":
       return unionArrays(targetArr, sourceArr, context, options);
 
+    case "merge-by-key": {
+      const key = options.arrayMergeKey;
+      if (!key) {
+        throw new Error('arrayMergeKey must be provided when arrayStrategy is "merge-by-key"');
+      }
+      return mergeByKeyArrays(targetArr, sourceArr, key, context, options);
+    }
+
     default:
       return [...targetArr, ...sourceArr];
   }
@@ -60,6 +68,7 @@ function unionArrays(
   options: MergeOptions
 ): unknown[] {
   const result: unknown[] = [...targetArr];
+  const seenPrimitives = new Set(targetArr.filter(isPrimitiveValue));
 
   for (let i = 0; i < sourceArr.length; i++) {
     const sourceItem = sourceArr[i];
@@ -68,7 +77,8 @@ function unionArrays(
       const targetItem = result[i];
 
       if (isPrimitiveValue(sourceItem) && isPrimitiveValue(targetItem)) {
-        if (sourceItem !== targetItem && !result.includes(sourceItem)) {
+        if (sourceItem !== targetItem && !seenPrimitives.has(sourceItem)) {
+          seenPrimitives.add(sourceItem);
           result.push(sourceItem);
         }
       } else if (!isPrimitiveValue(sourceItem) && !isPrimitiveValue(targetItem)) {
@@ -78,7 +88,8 @@ function unionArrays(
       }
     } else {
       if (isPrimitiveValue(sourceItem)) {
-        if (!result.includes(sourceItem)) {
+        if (!seenPrimitives.has(sourceItem)) {
+          seenPrimitives.add(sourceItem);
           result.push(sourceItem);
         }
       } else {
@@ -88,6 +99,89 @@ function unionArrays(
   }
 
   return result;
+}
+
+/**
+ * Merge arrays of objects by specified key identifier.
+ * Objects with matching keys are deeply merged. Objects without the key or non-object items
+ * are preserved in their original order after the merged objects.
+ */
+function mergeByKeyArrays(
+  targetArr: unknown[],
+  sourceArr: unknown[],
+  key: string,
+  context: MergeContext,
+  options: MergeOptions
+): unknown[] {
+  const targetMap = new Map<unknown, unknown>();
+  const mergedKeys = new Set<unknown>();
+
+  // Populate targetMap with keyed objects from target
+  targetArr.forEach((item) => {
+    if (isPlainObject(item) && item[key] !== undefined) {
+      targetMap.set(item[key], item);
+    }
+  });
+
+  // Merge source items into targetMap
+  sourceArr.forEach((sourceItem) => {
+    if (isPlainObject(sourceItem) && sourceItem[key] !== undefined) {
+      const itemKey = sourceItem[key];
+      const targetItem = targetMap.get(itemKey);
+      
+      if (targetItem) {
+        const merged = mergeDeep(targetItem, sourceItem, context, options);
+        targetMap.set(itemKey, merged);
+        mergedKeys.add(itemKey);
+      } else {
+        targetMap.set(itemKey, sourceItem);
+      }
+    }
+  });
+
+  // Collect merged objects in order of first appearance (target order, then new source items)
+  const mergedObjects: unknown[] = [];
+  const processedKeys = new Set<unknown>();
+  
+  // First add merged objects from target order
+  targetArr.forEach((item) => {
+    if (isPlainObject(item) && item[key] !== undefined) {
+      const itemKey = item[key];
+      if (!processedKeys.has(itemKey)) {
+        mergedObjects.push(targetMap.get(itemKey));
+        processedKeys.add(itemKey);
+      }
+    }
+  });
+  
+  // Then add new objects from source that weren't in target
+  sourceArr.forEach((item) => {
+    if (isPlainObject(item) && item[key] !== undefined) {
+      const itemKey = item[key];
+      if (!processedKeys.has(itemKey)) {
+        mergedObjects.push(targetMap.get(itemKey));
+        processedKeys.add(itemKey);
+      }
+    }
+  });
+
+  // Collect non-keyed items from target (preserve order)
+  const targetNonKeyed: unknown[] = [];
+  targetArr.forEach((item) => {
+    if (!isPlainObject(item) || item[key] === undefined) {
+      targetNonKeyed.push(item);
+    }
+  });
+
+  // Collect non-keyed items from source (preserve order)
+  const sourceNonKeyed: unknown[] = [];
+  sourceArr.forEach((item) => {
+    if (!isPlainObject(item) || item[key] === undefined) {
+      sourceNonKeyed.push(item);
+    }
+  });
+
+  return [...mergedObjects, ...targetNonKeyed, ...sourceNonKeyed];
 }
 
 /**
@@ -219,6 +313,15 @@ function mergeTwo<T, U>(
  * // Merge with options (options must be last argument)
  * const result = deepMerge({ a: [1] }, { a: [2] }, { a: [3] }, { arrayStrategy: "concat" });
  * // result: { a: [1, 2, 3] }
+ * 
+ * @example
+ * // Merge arrays of objects by key
+ * const result = deepMerge(
+ *   { items: [{ id: 1, name: "a" }] },
+ *   { items: [{ id: 1, value: 10 }] },
+ *   { arrayStrategy: "merge-by-key", arrayMergeKey: "id" }
+ * );
+ * // result: { items: [{ id: 1, name: "a", value: 10 }] }
  */
 export function deepMerge<T>(target: T): T;
 export function deepMerge<T, U>(target: T, source: U, options?: MergeOptions): T & U;
@@ -244,7 +347,8 @@ export function deepMerge(
     (
       'arrayStrategy' in lastArg || 
       'customMerge' in lastArg || 
-      'mergeSymbols' in lastArg
+      'mergeSymbols' in lastArg ||
+      'arrayMergeKey' in lastArg
     );
 
   let sources: unknown[];

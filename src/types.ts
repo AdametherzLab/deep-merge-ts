@@ -5,8 +5,9 @@ import type { Primitive } from "./utils";
  * - 'concat': Concatenate arrays, preserving duplicates
  * - 'replace': Use the source array entirely, discarding target
  * - 'union': Merge arrays, removing duplicates (uses Set-like behavior)
+ * - 'merge-by-key': Merge arrays of objects by matching specified key
  */
-export type ArrayMergeStrategy = "concat" | "replace" | "union";
+export type ArrayMergeStrategy = "concat" | "replace" | "union" | "merge-by-key";
 
 /**
  * Custom merge function for handling specific value types.
@@ -40,6 +41,12 @@ export interface MergeOptions {
    * Whether to merge symbols as well. Defaults to false.
    */
   readonly mergeSymbols?: boolean;
+
+  /**
+   * Key to use when arrayStrategy is 'merge-by-key' to identify objects
+   * for merging. Objects with matching key values will be deeply merged.
+   */
+  readonly arrayMergeKey?: string;
 }
 
 /**
