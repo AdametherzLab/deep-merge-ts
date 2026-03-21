@@ -7,14 +7,16 @@ import { isPlainObject, isArray, createCircularRefMap } from "./utils";
  */
 interface MergeContext {
   readonly circularRefMap: Map<object, unknown>;
+  readonly immutable: boolean;
 }
 
 /**
  * Creates a new merge context for tracking circular references.
  */
-function createMergeContext(): MergeContext {
+function createMergeContext(immutable: boolean): MergeContext {
   return {
     circularRefMap: createCircularRefMap(),
+    immutable,
   };
 }
 
@@ -217,28 +219,26 @@ function mergeDeep(
   }
 
   // Source is plain object
+  let result: Record<string, unknown>;
+
   if (!isPlainObject(target)) {
-    // Check for circular reference in source
-    if (context.circularRefMap.has(source)) {
-      return context.circularRefMap.get(source);
-    }
-    const result = copyObject(source, context, options);
-    context.circularRefMap.set(source, result);
-    return result;
+    // If target is not a plain object, create a new one based on source
+    result = {};
+  } else {
+    // If immutable, clone the target; otherwise, use target directly
+    result = context.immutable ? { ...target } : (target as Record<string, unknown>);
   }
 
-  // Both target and source are plain objects
   // Check for circular reference in source
   if (context.circularRefMap.has(source)) {
     return context.circularRefMap.get(source);
   }
-
-  const result: Record<string, unknown> = { ...target };
+  context.circularRefMap.set(source, result);
 
   const keys = Object.keys(source);
   for (const key of keys) {
     const sourceValue = source[key];
-    const targetValue = target[key];
+    const targetValue = (isPlainObject(target) ? target[key] : undefined);
     const newPath = currentPath ? `${currentPath}.${key}` : key;
 
     // Check for custom merge functions
@@ -248,7 +248,7 @@ function mergeDeep(
     if (pathMerge || keyMerge) {
       const merged = pathMerge
         ? pathMerge(targetValue, sourceValue, key)
-        : keyMerge(targetValue, sourceValue, key);
+        : keyMerge!(targetValue, sourceValue, key);
       
       if (merged !== undefined) {
         result[key] = merged;
@@ -263,28 +263,6 @@ function mergeDeep(
 }
 
 /**
- * Copy an object while recursively merging nested structures.
- */
-function copyObject(
-  source: Record<string, unknown>,
-  context: MergeContext,
-  options: MergeOptions
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-
-  for (const key of Object.keys(source)) {
-    const value = source[key];
-    result[key] = isPlainObject(value)
-      ? mergeDeep({}, value, context, options)
-      : isArray(value)
-      ? mergeDeep([], value, context, options)
-      : value;
-  }
-
-  return result;
-}
-
-/**
  * Internal function to merge two objects deeply.
  */
 function mergeTwo<T, U>(
@@ -292,14 +270,20 @@ function mergeTwo<T, U>(
   source: U,
   options: MergeOptions
 ): T & U {
-  if (target === null || target === undefined) {
-    return source as T & U;
-  }
   if (source === null || source === undefined) {
     return target as T & U;
   }
+  if (target === null || target === undefined) {
+    // If target is null/undefined, and source is an object/array, we need to clone source
+    // to respect the immutable option and prevent direct modification of source if it's mutable.
+    if (options.immutable && (isPlainObject(source) || isArray(source))) {
+      const context = createMergeContext(options.immutable);
+      return mergeDeep(undefined, source, context, options) as T & U;
+    }
+    return source as T & U;
+  }
 
-  const context = createMergeContext();
+  const context = createMergeContext(options.immutable ?? true); // Default to immutable: true
   const result = mergeDeep(target, source, context, options);
 
   return result as T & U;
@@ -308,33 +292,50 @@ function mergeTwo<T, U>(
 /**
  * Deeply merge one or more source objects into a target object with configurable options.
  * Supports merging an arbitrary number of sources, with later sources overwriting earlier ones.
+ * By default, the merge operation is immutable, meaning the original target object is not modified.
+ * This behavior can be controlled via the `immutable` option.
  * 
- * @param target - The target object to merge into
- * @returns The target object if no sources provided
+ * @param target - The target object to merge into. If `immutable` is true, this object will not be modified.
+ * @returns The target object if no sources provided, or a new object with merged properties.
  * 
  * @example
- * // Merge single source
- * const result = deepMerge({ a: 1 }, { b: 2 });
+ * // Merge single source (immutable by default)
+ * const target = { a: 1 };
+ * const source = { b: 2 };
+ * const result = deepMerge(target, source);
  * // result: { a: 1, b: 2 }
+ * // target remains: { a: 1 }
  * 
  * @example
  * // Merge multiple sources
- * const result = deepMerge({ a: 1 }, { b: 2 }, { c: 3 });
+ * const target = { a: 1 };
+ * const result = deepMerge(target, { b: 2 }, { c: 3 });
  * // result: { a: 1, b: 2, c: 3 }
  * 
  * @example
  * // Merge with options (options must be last argument)
- * const result = deepMerge({ a: [1] }, { a: [2] }, { a: [3] }, { arrayStrategy: "concat" });
+ * const target = { a: [1] };
+ * const result = deepMerge(target, { a: [2] }, { a: [3] }, { arrayStrategy: "concat" });
  * // result: { a: [1, 2, 3] }
  * 
  * @example
+ * // Mutable merge (modifies target)
+ * const targetMutable = { a: 1, b: { c: 2 } };
+ * const sourceMutable = { b: { d: 3 } };
+ * const resultMutable = deepMerge(targetMutable, sourceMutable, { immutable: false });
+ * // resultMutable: { a: 1, b: { c: 2, d: 3 } }
+ * // targetMutable is now: { a: 1, b: { c: 2, d: 3 } }
+ * 
+ * @example
  * // Merge arrays of objects by key
- * const result = deepMerge(
- *   { items: [{ id: 1, name: "a" }] },
- *   { items: [{ id: 1, value: 10 }] },
+ * const targetItems = { items: [{ id: 1, name: "a" }] };
+ * const sourceItems = { items: [{ id: 1, value: 10 }] };
+ * const resultItems = deepMerge(
+ *   targetItems,
+ *   sourceItems,
  *   { arrayStrategy: "merge-by-key", arrayMergeKey: "id" }
  * );
- * // result: { items: [{ id: 1, name: "a", value: 10 }] }
+ * // resultItems: { items: [{ id: 1, name: "a", value: 10 }] }
  */
 export function deepMerge<T>(target: T): T;
 export function deepMerge<T, U>(target: T, source: U, options?: MergeOptions): T & U;
@@ -361,7 +362,8 @@ export function deepMerge(
       'arrayStrategy' in lastArg || 
       'customMerges' in lastArg || 
       'mergeSymbols' in lastArg ||
-      'arrayMergeKey' in lastArg
+      'arrayMergeKey' in lastArg ||
+      'immutable' in lastArg
     );
 
   let sources: unknown[];

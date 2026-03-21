@@ -1,0 +1,16 @@
+# deep-merge-ts
+
+[![CI](https://github.com/AdametherzLab/deep-merge-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/AdametherzLab/deep-merge-ts/actions) [![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)](https://www.typescriptlang.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+# 🧩 deep-merge-ts
+
+A rock-solid TypeScript deep merge utility that recursively merges objects with full control over array handling and circular reference safety. No dependencies, just pure TypeScript power.
+
+## Features
+
+- 🔀 **Multiple Array Strategies** — Choose how to handle arrays: concatenate, replace, or union (dedupe)
+- 🔄 **Circular Reference Safe** — Handles objects that reference themselves without infinite loops
+- 🛡️ **Type-Safe Generics** — Full TypeScript inference with strict mode support
+- ⚡ **Zero Dependencies** — Lightweight, fast, and no external packages needed
+- 🎯 **Custom Merge Functions** — Plug in your own merge logic 
+- 🧊 **Immutable Merge Option** — Perform merges without modifying the original target object, ensuring functional purity and preventing side effects. Defaults to `true`.

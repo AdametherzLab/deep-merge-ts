@@ -49,6 +49,12 @@ export interface MergeOptions {
    * for merging. Objects with matching key values will be deeply merged.
    */
   readonly arrayMergeKey?: string;
+
+  /**
+   * If true, the target object will not be modified. Instead, a new object
+   * will be returned with the merged properties. Defaults to true.
+   */
+  readonly immutable?: boolean;
 }
 
 /**
